@@ -65,6 +65,53 @@
       if (loader) loader.remove();
     });
   </script>
+  <script>
+    // Small IndexedDB key/value store for the question-bank cache.
+    (function () {
+      var dbp = null;
+      function db() {
+        if (!dbp) {
+          dbp = new Promise(function (resolve, reject) {
+            var req = indexedDB.open('q3fs', 1);
+            req.onupgradeneeded = function () { req.result.createObjectStore('kv'); };
+            req.onsuccess = function () { resolve(req.result); };
+            req.onerror = function () { reject(req.error); };
+          });
+        }
+        return dbp;
+      }
+      function run(mode, fn) {
+        return db().then(function (d) {
+          return new Promise(function (resolve, reject) {
+            var t = d.transaction('kv', mode);
+            var r = fn(t.objectStore('kv'));
+            t.oncomplete = function () {
+              resolve(r && typeof r.result !== 'undefined' ? r.result : null);
+            };
+            t.onerror = function () { reject(t.error); };
+            t.onabort = function () { reject(t.error); };
+          });
+        });
+      }
+      window.q3kv = {
+        get: function (k) {
+          return run('readonly', function (s) { return s.get(k); })
+            .then(function (v) { return v == null ? null : String(v); })
+            .catch(function () { return null; });
+        },
+        set: function (k, v) {
+          return run('readwrite', function (s) { return s.put(v, k); })
+            .then(function () { return true; })
+            .catch(function () { return false; });
+        },
+        del: function (k) {
+          return run('readwrite', function (s) { return s.delete(k); })
+            .then(function () { return true; })
+            .catch(function () { return false; });
+        }
+      };
+    })();
+  </script>
   <script src="flutter_bootstrap.js" async></script>
 </body>
 </html>
