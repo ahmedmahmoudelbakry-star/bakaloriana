@@ -10,7 +10,7 @@
     'راجع الليلة دي، وبكرة هتشكر نفسك',
     'نقطة جديدة مستنياك، ادخل حل سؤال صح لأول مرة'
   ];
-  var st = { enabled: false, hour: 19, minute: 0, timer: null, sw: null };
+  var st = { enabled: false, hour: 19, minute: 0, timer: null, sw: null, due: 0, spacedNotify: true };
 
   function base() {
     var b = document.baseURI || location.href;
@@ -25,12 +25,17 @@
       st.enabled = !!o.enabled;
       if (typeof o.hour === 'number') st.hour = o.hour;
       if (typeof o.minute === 'number') st.minute = o.minute;
+      if (typeof o.due === 'number') st.due = o.due;
+      if (typeof o.spacedNotify === 'boolean') st.spacedNotify = o.spacedNotify;
     } catch (e) {}
   }
 
   function save() {
     try {
-      localStorage.setItem(KEY, JSON.stringify({ enabled: st.enabled, hour: st.hour, minute: st.minute }));
+      localStorage.setItem(KEY, JSON.stringify({
+        enabled: st.enabled, hour: st.hour, minute: st.minute,
+        due: st.due, spacedNotify: st.spacedNotify
+      }));
     } catch (e) {}
   }
 
@@ -80,11 +85,28 @@
       fallback(opts);
     };
     (st.sw ? Promise.resolve(st.sw) : register()).then(show, function () { fallback(opts); });
+    if (st.spacedNotify && st.due > 0) {
+      var spacedOpts = {
+        body: 'عندك ' + st.due + ' سؤال مستحق في التكرار المتباعد، خلصهم في جلسة قصيرة',
+        icon: opts.icon,
+        badge: opts.badge,
+        tag: 'bakaloriana-spaced',
+        dir: 'rtl',
+        lang: 'ar'
+      };
+      var showSpaced = function (reg) {
+        if (reg && reg.showNotification) {
+          return reg.showNotification('مراجعة النهاردة', spacedOpts).catch(function () { fallback(spacedOpts, 'مراجعة النهاردة'); });
+        }
+        fallback(spacedOpts, 'مراجعة النهاردة');
+      };
+      (st.sw ? Promise.resolve(st.sw) : register()).then(showSpaced, function () { fallback(spacedOpts, 'مراجعة النهاردة'); });
+    }
     arm();
   }
 
-  function fallback(opts) {
-    try { new Notification('بكالوريانا', opts); } catch (e) {}
+  function fallback(opts, title) {
+    try { new Notification(title || 'بكالوريانا', opts); } catch (e) {}
   }
 
   window.bakalorianaNotify = {
@@ -112,7 +134,14 @@
       if (st.timer) { clearTimeout(st.timer); st.timer = null; }
       return true;
     },
-    test: function () { fire(); return st.enabled; }
+    test: function () { fire(); return st.enabled; },
+    setSpaced: function (due, notify) {
+      st.due = typeof due === 'number' ? due : 0;
+      st.spacedNotify = notify !== false;
+      save();
+      return true;
+    },
+    due: function () { return st.due; }
   };
 
   load();
